@@ -67,6 +67,76 @@ On first startup, `DataSeeder` automatically inserts:
 
 ---
 
+## 📊 Data Flow & Architecture Diagrams
+
+### 1. High-Level Architecture
+This diagram illustrates the standard request-response cycle across the N-Tier architecture.
+
+```mermaid
+flowchart LR
+    Client([Frontend / Browser]) <-->|HTTP JSON| Controller[REST Controller Layer]
+    Controller <-->|DTOs| Service[Service Layer]
+    Service <-->|Entities| Repository[Repository Layer]
+    Repository <-->|JPA / SQL| DB[(PostgreSQL)]
+```
+
+### 2. Borrow Book Flow
+The data flow when a librarian issues a book to a member.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Controller as BorrowController
+    participant Service as BorrowService
+    participant BookRepo as BookRepository
+    participant BorrowRepo as BorrowRecordRepository
+    
+    Client->>Controller: POST /api/borrows/issue
+    Controller->>Service: issueBook(memberId, bookId)
+    Service->>BookRepo: findById(bookId)
+    BookRepo-->>Service: Book Entity
+    alt Book not available
+        Service-->>Controller: throw BookNotAvailableException
+        Controller-->>Client: 400 Bad Request
+    else Book available
+        Service->>BookRepo: update available copies (-1)
+        Service->>BorrowRepo: save(BorrowRecord)
+        BorrowRepo-->>Service: BorrowRecord Entity
+        Service-->>Controller: Return BorrowDTO
+        Controller-->>Client: 200 OK (Success)
+    end
+```
+
+### 3. Authentication Flow
+How Spring Security handles the session-based login process.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Filter as Security Filter Chain
+    participant AuthProvider as DaoAuthenticationProvider
+    participant UserDetails as CustomUserDetailsService
+    participant DB as PostgreSQL
+    
+    User->>Filter: POST /api/auth/login (username, password)
+    Filter->>AuthProvider: Authenticate request
+    AuthProvider->>UserDetails: loadUserByUsername(username)
+    UserDetails->>DB: findByUsername(username)
+    DB-->>UserDetails: Member Entity
+    UserDetails-->>AuthProvider: UserDetails Object
+    AuthProvider->>AuthProvider: Verify Password (BCrypt)
+    alt Invalid Credentials
+        AuthProvider-->>Filter: AuthenticationException
+        Filter-->>User: 401 Unauthorized
+    else Valid Credentials
+        AuthProvider-->>Filter: Authentication Success
+        Filter->>Filter: Create Session (JSESSIONID)
+        Filter-->>User: 200 OK (JSON response)
+    end
+```
+
+---
+
 ## 📂 Project Structure
 
 ```
